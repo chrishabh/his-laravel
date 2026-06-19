@@ -1,0 +1,1983 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Laravel HIS API",
+    "description": "Complete API collection for Laravel HIS API — migrated from OpenEMR.\n\nBase URL: http://localhost:8000/api\n\nAuthentication:\n- HIS Staff: POST /login → Bearer {{token}}\n- Doctor:    POST /doc/auth → Bearer {{doc_token}}\n- Driver:    POST /driver/auth → Bearer {{driver_token}}\n\nAll protected endpoints require: Authorization: Bearer {{token}}",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000/api",
+      "type": "string",
+      "description": "API base URL"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string",
+      "description": "HIS Staff Passport Bearer token — auto-set on Login"
+    },
+    {
+      "key": "doc_token",
+      "value": "",
+      "type": "string",
+      "description": "Doctor JWT token — auto-set on Doctor Login"
+    },
+    {
+      "key": "driver_token",
+      "value": "",
+      "type": "string",
+      "description": "Driver JWT token — auto-set on Driver Login"
+    },
+    {
+      "key": "notification_user_id",
+      "value": "1",
+      "type": "string",
+      "description": "ehr_notification_users.id — used in thread / acknowledge / action"
+    },
+    {
+      "key": "patient_pid",
+      "value": "1",
+      "type": "string",
+      "description": "patient_data.pid — used in search tkid and demographics"
+    },
+    {
+      "key": "registration_pid",
+      "value": "",
+      "type": "string",
+      "description": "pid returned from POST /patients/registration — auto-set on Register"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth — HIS Staff (Passport)",
+      "description": "Login / logout / me for HIS Staff users using Laravel Passport Bearer tokens.\nSource: AuthController@login, logout, me",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.token) {",
+                  "    pm.collectionVariables.set('token', res.token);",
+                  "    console.log('token saved:', res.token.substring(0, 20) + '...');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"username\": \"testsuperadmin\",\n    \"password\": \"Password#1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": ["{{base_url}}"],
+              "path": ["login"]
+            },
+            "description": "Authenticates a HIS Staff user via OpenEMR credentials.\n\nValidates against users_secure (blowfish/SHA1) with legacy md5/sha1 fallback.\nIssues a Passport Bearer token and returns full user meta (role, pharmacy_id, pharmacy_table_suffix, pharmacy_locations).\n\nResponse:\n- token: Bearer access token\n- token_type: \"Bearer\"\n- expires_in: 3600\n- user: { id, username, fname, lname, email, pharmacy_id, default_pharmacy_id, pharmacy_table_suffix, role, pharmacy_locations }"
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/logout",
+              "host": ["{{base_url}}"],
+              "path": ["logout"]
+            },
+            "description": "Revokes the current Passport access token.\n\nRequires: Authorization: Bearer {{token}}\n\nResponse: { message: \"Logged out successfully.\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Me (Current User Profile)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": ["{{base_url}}"],
+              "path": ["me"]
+            },
+            "description": "Returns the authenticated user's full profile.\n\nIncludes: id, username, fname, lname, email, pharmacy_id, default_pharmacy_id, pharmacy_table_suffix, role (from gacl), pharmacy_locations[]"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth — Doctor (JWT)",
+      "description": "Login / logout for Doctor users using a custom JWT.\nSource: AuthController@doctorLogin, doctorLogout\nOpenEMR: POST /api/doc/auth, POST /api/doc/logout",
+      "item": [
+        {
+          "name": "Doctor Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.access_token) {",
+                  "    pm.collectionVariables.set('doc_token', res.access_token);",
+                  "    console.log('doc_token saved');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"username\": \"doctor_username\",\n    \"password\": \"Password#1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/doc/auth",
+              "host": ["{{base_url}}"],
+              "path": ["doc", "auth"]
+            },
+            "description": "Authenticates a Doctor user and issues a custom JWT stored in user_tokens.\n\nMirrors OpenEMR authenticateDoctor().\n\nResponse (success):\n{\n  success: true, code: 1000, message: \"Successful\",\n  token_type: \"jwt\",\n  access_token: \"<40-char JWT>\",\n  expires_in: 3600,\n  full_name: \"Dr. John Doe\",\n  user: { ...user meta... }\n}\n\nResponse (failure):\n{ success: false, code: 1101, message: \"Invalid credentials.\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Doctor Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{doc_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/doc/logout",
+              "host": ["{{base_url}}"],
+              "path": ["doc", "logout"]
+            },
+            "description": "Revokes the doctor's JWT token.\n\nUsername is resolved automatically from the Authorization Bearer token header (via user_tokens table). Body username field is optional fallback.\n\nResponse: { code: 1000, message: \"Logged out successfully.\" }"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth — Driver / Ambulance (JWT)",
+      "description": "Login / logout for Driver (AmbulanceUser) users using a custom JWT.\nSource: AuthController@driverLogin, driverLogout\nOpenEMR: POST /api/driver/auth, POST /api/driver/logout",
+      "item": [
+        {
+          "name": "Driver Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "const token = res?.data?.objects?.[0]?.access_token;",
+                  "if (token) {",
+                  "    pm.collectionVariables.set('driver_token', token);",
+                  "    console.log('driver_token saved');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"username\": \"driver_username\",\n    \"password\": \"Password#1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/driver/auth",
+              "host": ["{{base_url}}"],
+              "path": ["driver", "auth"]
+            },
+            "description": "Authenticates a Driver/Ambulance user (role = AmbulanceUser) and issues a custom JWT stored in driver_tokens.\n\nMirrors OpenEMR authenticateDriver().\n\nResponse (success):\n{\n  success: true, code: 1000, message: \"Successful\",\n  data: { objects: [{ token_type: \"jwt\", access_token: \"<40-char JWT>\", expires_in: 3600 }] }\n}\n\nResponse (failure): { success: false, code: 1101, message: \"User not found.\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Driver Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{driver_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/driver/logout",
+              "host": ["{{base_url}}"],
+              "path": ["driver", "logout"]
+            },
+            "description": "Revokes the driver's JWT token.\n\nUsername is resolved automatically from the Authorization Bearer token header (via driver_tokens table). Body username field is optional fallback.\n\nResponse: { code: 1000, message: \"User logged out successfully.\" }"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Calendar",
+      "description": "Calendar day view, event add/edit/delete, tracker status, speciality/unit dropdowns, limit checks, slot availability.\nSource: CalendarController\nOpenEMR: interface/main/calendar/index.php (day view) + add_edit_event.php\n\nKey workflows:\n- Day view: GET /calendar/day — all events for a date/facility\n- Form options: GET /calendar/form-options — all dropdowns for the event form\n- New event: POST /calendar/events\n- Edit event: PUT /calendar/events/{eid}\n- Delete: DELETE /calendar/events/{eid} with recurr_affect = all|current|future\n- Tracker: POST /calendar/events/{eid}/tracker — manage_tracker_status()\n- Limit checks: AJAX calls to check provider and clinic daily limits",
+      "item": [
+        {
+          "name": "Day View",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendar/day?date=2026-06-10&facility_id=3",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "day"],
+              "query": [
+                { "key": "date",        "value": "2026-06-10",  "description": "YYYY-MM-DD" },
+                { "key": "facility_id", "value": "3",           "description": "facility.id" },
+                { "key": "provider",    "value": "",            "description": "Optional: filter by provider username" }
+              ]
+            },
+            "description": "Returns all non-recurring appointments for a given date and facility.\nMirrors: index.php?viewtype=day\n\nEach event includes:\n- All openemr_postcalendar_events columns\n- additional_info (unserialized): { unit, assoc_eid, assoc_aid, visibility_status }\n- is_unit: true if additional_info.unit = 1\n- tracker_status: latest patient_tracker_element.status\n- tracker_room: latest patient_tracker_element.room\n- Provider name fields (fname, mname, provider_lname)\n- Patient name fields (pat_fname, pat_lname, pid)\n- Category name/color (pc_catname, pc_catcolor)"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Form Options (New/Edit Event Load)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendar/form-options?date=2026-06-10&facility_id=3&prov=false&group=false",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "form-options"],
+              "query": [
+                { "key": "date",        "value": "2026-06-10" },
+                { "key": "facility_id", "value": "3" },
+                { "key": "prov",        "value": "false", "description": "true = provider tab" },
+                { "key": "group",       "value": "false", "description": "true = group therapy tab" }
+              ]
+            },
+            "description": "Returns all dropdown data needed to render add_edit_event.php.\n\nResponse:\n{\n  categories:      [ { value, label, duration }, ... ],   // pc_cattype filtered\n  pref_categories: [ { value, label, duration }, ... ],   // all durations\n  facilities:      [ { id, name }, ... ],                 // scoped by pharma\n  providers:       [ { id, fname, mname, lname, ... }, ... ], // for selected facility\n  doctors:         [ { id, fname, mname, lname }, ... ],  // provider_val dropdown\n  purpose_list:    [ { value, title }, ... ],\n  triage_list:     [ { value, title }, ... ],\n  complaint_list:  [ { value, title }, ... ],\n  apptstat_list:   [ { value, title, toggle_setting_1, toggle_setting_2 }, ... ],\n  groupstat_list:  [ { value, title }, ... ],\n  is_holiday:      false,\n  holiday_desc:    \"\"\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Event (Edit Load)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendar/events/1",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "events", "1"]
+            },
+            "description": "Returns full event row plus parsed recurrspec, additional_info, hometext, and associated provider_val.\nMirrors: add_edit_event.php?eid= edit load.\n\nAdditional computed fields:\n- recurrspec: unserialized array\n- additional_info: unserialized array { unit, assoc_eid, assoc_aid }\n- repeats, repeattype, repeatfreq, repeatexdate\n- hometext: stripped of ':text:' prefix\n- informant_name\n- provider_val: pc_aid from assoc_eid event\n- recurrence_end_date"
+          },
+          "response": []
+        },
+        {
+          "name": "Create New Event (Patient)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"form_action\": \"save\",\n    \"form_category\": 16,\n    \"form_pid\": 619148,\n    \"form_patient\": \"Doe, John\",\n    \"form_date\": \"2026-06-10\",\n    \"form_hour\": 8,\n    \"form_minute\": 0,\n    \"form_ampm\": \"1\",\n    \"form_duration\": 30,\n    \"form_allday\": 0,\n    \"facility\": 3,\n    \"billing_facility\": 3,\n    \"form_provider\": 3536,\n    \"provider_val\": \"\",\n    \"form_apptstatus\": \"-\",\n    \"form_prefcat\": 0,\n    \"form_repeat\": 0,\n    \"form_repeat_freq\": 1,\n    \"form_repeat_type\": 0,\n    \"form_repeat_exdate\": \"\",\n    \"form_enddate\": \"\",\n    \"form_department_speci\": \"Oncology\",\n    \"form_unit_list_speci\": \"\",\n    \"form_purpose\": \"\",\n    \"form_triage\": \"\",\n    \"form_presenting_complaint\": \"headache,fever\",\n    \"form_complaint_other_field\": \"\",\n    \"form_room\": \"\",\n    \"form_comments\": \"Patient follow-up visit.\",\n    \"form_send_mail_to_patient\": 0,\n    \"days_every_week\": 0,\n    \"recurr_affect\": \"\",\n    \"selected_date\": \"2026-06-10\",\n    \"event_start_date\": \"2026-06-10\",\n    \"old_repeats\": 0,\n    \"rt2_flag2\": 0,\n    \"is_prov\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/events",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "events"]
+            },
+            "description": "Creates a new calendar appointment.\nMirrors: add_edit_event.php form_action=save (no eid).\n\nACL: requires patients|appt write or wsome.\n\nBusiness rules:\n- form_title auto-resolved from category name if not provided\n- form_unit_list_speci defaults to form_provider if empty\n- duration stored as seconds (duration * 60)\n- facility → pc_additional_info.unit: 0 = primary_business_entity facility, 1 = unit\n- provider_val: if set, creates a shadow provider event linked via assoc_eid in pc_additional_info\n- Holiday check: 403 if date is a holiday\n- Auto-create encounter if status is check-in and date = today\n- manage_tracker_status() called after save\n- Email notification sent to patient if form_send_mail_to_patient = 1\n\nResponse: { eid: 42, action: \"created\" } HTTP 201"
+          },
+          "response": []
+        },
+        {
+          "name": "Create Recurring Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"form_action\": \"save\",\n    \"form_category\": 16,\n    \"form_pid\": 619148,\n    \"form_date\": \"2026-06-10\",\n    \"form_hour\": 9,\n    \"form_minute\": 0,\n    \"form_ampm\": \"1\",\n    \"form_duration\": 30,\n    \"form_allday\": 0,\n    \"facility\": 3,\n    \"billing_facility\": 3,\n    \"form_provider\": 3536,\n    \"form_apptstatus\": \"-\",\n    \"form_repeat\": 1,\n    \"form_repeat_freq\": 1,\n    \"form_repeat_type\": 1,\n    \"form_enddate\": \"2026-12-31\",\n    \"form_repeat_exdate\": \"\",\n    \"days_every_week\": 0,\n    \"is_prov\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/events",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "events"]
+            },
+            "description": "Creates a weekly recurring appointment (every week).\n\nrecurrspec stored as serialized PHP array:\n{ event_repeat_freq: '1', event_repeat_freq_type: '1', event_repeat_on_num: '1', event_repeat_on_day: '0', event_repeat_on_freq: '0', exdate: '' }\n\nFor 'days every week' recurring (recurrtype=3): set days_every_week=1 and day_1..day_7 flags."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Event",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"form_action\": \"save\",\n    \"form_category\": 16,\n    \"form_pid\": 619148,\n    \"form_date\": \"2026-06-10\",\n    \"form_hour\": 10,\n    \"form_minute\": 30,\n    \"form_ampm\": \"1\",\n    \"form_duration\": 30,\n    \"form_allday\": 0,\n    \"facility\": 3,\n    \"billing_facility\": 3,\n    \"form_provider\": 3536,\n    \"provider_val\": \"\",\n    \"form_apptstatus\": \"@\",\n    \"form_repeat\": 0,\n    \"form_repeat_freq\": 1,\n    \"form_repeat_type\": 0,\n    \"form_enddate\": \"\",\n    \"form_repeat_exdate\": \"\",\n    \"form_department_speci\": \"Oncology\",\n    \"form_unit_list_speci\": \"\",\n    \"form_purpose\": \"\",\n    \"form_triage\": \"\",\n    \"form_presenting_complaint\": \"headache\",\n    \"form_complaint_other_field\": \"\",\n    \"form_room\": \"\",\n    \"form_comments\": \"Updated comment.\",\n    \"days_every_week\": 0,\n    \"recurr_affect\": \"\",\n    \"selected_date\": \"2026-06-10\",\n    \"event_start_date\": \"2026-06-10\",\n    \"old_repeats\": 0,\n    \"rt2_flag2\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/events/1",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "events", "1"]
+            },
+            "description": "Updates an existing appointment.\nMirrors: add_edit_event.php form_action=save (eid provided).\n\nrecurr_affect:\n- '' or 'all': update all occurrences\n- 'current': exclude selected_date from recurring series, insert new single event on that date\n- 'future': truncate series at selected_date-1, insert new series from selected_date\n\nProvider assignment logic:\n- If provider_val is set and assoc_eid exists → update pc_aid on assoc_eid event\n- If provider_val is set and no assoc_eid → create new shadow provider event, link via assoc_eid\n- Encounter provider_id is synced when provider changes\n\nResponse: { eid: 1, action: \"updated\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Duplicate Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"form_category\": 16,\n    \"form_pid\": 619148,\n    \"form_date\": \"2026-06-11\",\n    \"form_hour\": 8,\n    \"form_minute\": 0,\n    \"form_ampm\": \"1\",\n    \"form_duration\": 30,\n    \"form_allday\": 0,\n    \"facility\": 3,\n    \"billing_facility\": 3,\n    \"form_provider\": 3536,\n    \"form_apptstatus\": \"-\",\n    \"form_repeat\": 0,\n    \"form_comments\": \"Duplicate of original.\",\n    \"days_every_week\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/events/1/duplicate",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "events", "1", "duplicate"]
+            },
+            "description": "Creates a duplicate of an existing event with new date/time.\nMirrors: form_action=duplicate.\n\nResponse: { eid: 43, action: \"duplicated\" } HTTP 201"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Event",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"recurr_affect\": \"all\",\n    \"selected_date\": \"2026-06-10\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/events/1",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "events", "1"]
+            },
+            "description": "Deletes a calendar event.\nMirrors: form_action=delete.\n\nrecurr_affect:\n- 'all': fully delete the event (or all events sharing pc_multiple)\n- 'current': add selected_date to exdate in pc_recurrspec (exclude from series)\n- 'future': truncate series at selected_date-1; delete entire series if selected_date == event start\n\nFor multi-provider events (pc_multiple > 0), all provider rows are affected.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Tracker Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"apptdate\": \"2026-06-10\",\n    \"appttime\": \"8:00:00\",\n    \"pid\": 619148,\n    \"status\": \"@\",\n    \"room\": \"\",\n    \"encounter\": null\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/events/1/tracker",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "events", "1", "tracker"]
+            },
+            "description": "Creates or updates the patient_tracker and patient_tracker_element rows.\nMirrors: manage_tracker_status() from patient_tracker.inc.php.\n\nLogic:\n1. If no tracker row exists: INSERT patient_tracker + patient_tracker_element\n2. If status/room changed: increment lastseq, INSERT new patient_tracker_element\n3. If encounter provided: UPDATE patient_tracker.encounter\n4. Sync openemr_postcalendar_events.pc_apptstatus and pc_room\n\nSkips recurring appointments (pc_recurrtype != 0).\n\nResponse: { tracker_id: 15 }"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Specialities for Clinic",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendar/specialities?facility_id=3",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "specialities"],
+              "query": [
+                { "key": "facility_id", "value": "3" }
+              ]
+            },
+            "description": "Returns the speciality list for a clinic, used to populate the Speciality dropdown.\nMirrors: get_speciality.php AJAX.\n\nResponse: { specialities: [ { value, title }, ... ] }"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Units for Speciality",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendar/units?facility_id=3&speciality=Oncology&event_date=2026-06-10",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "units"],
+              "query": [
+                { "key": "facility_id", "value": "3" },
+                { "key": "speciality",  "value": "Oncology" },
+                { "key": "event_date",  "value": "2026-06-10" }
+              ]
+            },
+            "description": "Returns units available for a speciality on a given date.\nMirrors: get_unit_based_on_speciality.php AJAX.\nPopulates the Unit dropdown (form_provider) in the event form.\n\nResponse: { units: [ { value, title, unit_name }, ... ] }"
+          },
+          "response": []
+        },
+        {
+          "name": "Check Provider Daily Limit",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"provider\": 3536,\n    \"facility\": 3,\n    \"form_category\": 16,\n    \"form_date\": \"2026-06-10\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/check-provider-limit",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "check-provider-limit"]
+            },
+            "description": "Checks if a provider has exceeded their daily appointment limit.\nMirrors: check_appt_provider_limit.php AJAX.\n\nResponse: { exceeded: false, remaining: 5 }\nIf limit exceeded: { exceeded: true, remaining: 0 }"
+          },
+          "response": []
+        },
+        {
+          "name": "Check Clinic Daily Limit",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"facility\": 3,\n    \"speciality\": \"Oncology\",\n    \"unit\": \"OncologyUnit1\",\n    \"form_date\": \"2026-06-10\",\n    \"flag\": \"on\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/calendar/check-clinic-limit",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "check-clinic-limit"]
+            },
+            "description": "Checks if the clinic/unit daily appointment limit is exceeded.\nMirrors: check_appt_visit_limit.php AJAX.\n\nflag=\"off\": returns \"true\" (exceeded) or \"false\" (not exceeded)\nflag=\"on\": returns integer remaining slots count"
+          },
+          "response": []
+        },
+        {
+          "name": "Find Available Appointment Slots",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendar/available-slots?provider_id=3536&cat_id=16&facility=3&start_date=2026-06-10&eid=0",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "available-slots"],
+              "query": [
+                { "key": "provider_id", "value": "3536" },
+                { "key": "cat_id",      "value": "16" },
+                { "key": "facility",    "value": "3" },
+                { "key": "start_date",  "value": "2026-06-10" },
+                { "key": "eid",         "value": "0", "description": "Exclude this eid from conflict check" }
+              ]
+            },
+            "description": "Returns available appointment slots for the next 7 days from start_date.\nMirrors: find_appt_popup.php slot availability check.\n\nSkips holidays. Checks 07:00-17:00 working hours with slot size from category duration.\n\nResponse: { slots: [ { date, time, time_ts }, ... ] }"
+          },
+          "response": []
+        },
+        {
+          "name": "Check Visit Within 72 Hours",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendar/visit-within-72h?pid=619148",
+              "host": ["{{base_url}}"],
+              "path": ["calendar", "visit-within-72h"],
+              "query": [
+                { "key": "pid", "value": "619148" }
+              ]
+            },
+            "description": "Checks whether the patient had a visit within the last 72 hours at the current pharmacy location.\nMirrors: is_visit_within_72_hours check in add_edit_event.php.\nUsed to auto-select 'Follow Up Visit' (catid=28) as default category.\n\nResponse: { within_72h: true }"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "description": "Post-login dashboard data — user meta, pharmacy info, location picker.\nSource: DashboardController\nOpenEMR: interface/main/tabs/main.php on-load data",
+      "item": [
+        {
+          "name": "Dashboard Index",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/dashboard",
+              "host": ["{{base_url}}"],
+              "path": ["dashboard"]
+            },
+            "description": "Returns all data needed by main.php on load.\n\nResponse:\n{\n  user: { id, username, fname, lname, email, pharmacy_id, default_pharmacy_id, pharmacy_table_suffix, role, pharmacy_locations },\n  pharmacy: { id, short_name, name },\n  popup_flag: true/false,  // true = show location picker (user has >1 location)\n  locations: [\"sjmc\", \"posgh\", ...]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Active Users (Notification Targets)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/dashboard/users",
+              "host": ["{{base_url}}"],
+              "path": ["dashboard", "users"]
+            },
+            "description": "Returns active users at facility_id=3, excluding the authenticated user.\n\nUsed to populate the Send Message target user dropdown in main.php.\n\nResponse: [ { id, full_name }, ... ]"
+          },
+          "response": []
+        },
+        {
+          "name": "Pharmacy Locations (for picker)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/dashboard/pharmacy-locations",
+              "host": ["{{base_url}}"],
+              "path": ["dashboard", "pharmacy-locations"]
+            },
+            "description": "Returns all pharmacy locations accessible by the authenticated user.\n\nUsed by the location picker popup (adminRoleBase.php).\n\nResponse: [ { pharmacy_id, name, short_name }, ... ]"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Patient Demographics",
+      "description": "Patient demographics view, edit, surgery/chemo summary, radiology, e-sign, lock.\nSource: PatientDemographicsController\nOpenEMR: interface/patient_file/summary/demographics.php + demographics_edit.php",
+      "item": [
+        {
+          "name": "Get Patient Demographics",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/demographics",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "demographics"]
+            },
+            "description": "Returns ALL data needed to render demographics.php in one call.\n\nIncludes:\n- patient: full patient_data row (with sjmc_id + non_sjmc resolved)\n- employer: employer_data\n- esign_log: e-signature history\n- tracker_lock: bool — demographics are locked\n- is_deceased, view_only, is_admin, is_pharma, can_edit_demographics\n- has_lock_history, national_patient_id, registered_at, registered_at_short, registered_by, registration_date\n- risk: { level, label, types } from latest appointment (suicidal/prisoner/gunshot/infectious/Morse Fall Scale)\n- user_groups: authenticated user's ACL groups\n- additional_ids: patient_ids[]\n- contacts: { patient: {numbers, emails}, guardian: {numbers, emails}, ward: {numbers} }\n- nok: { first: {..., ids, contacts}, extra: [{...intrest_party row, ids, contacts}] }\n- care_plan: form_lt_doctor_notes latest plan\n- surgery_data: surgery_data_progressnotes\n- nursing_plan: form_lt_nursing_care_plan_general latest row\n- radiology: radiology_summary[]\n- chemo_regimes: joined form_lt_cpd_chemotherapy_admission + form_lt_nopd_chemotherapy_regime\n- chemo_form_count: count of Chemotherapy Admission forms\n- encounters: form_encounter list with category\n- allergies: lists where type=allergy"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Patient Demographics",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"patient_data\": {\n        \"fname\": \"John\",\n        \"lname\": \"Doe\",\n        \"sex\": \"Male\",\n        \"street\": \"456 New Street\",\n        \"town\": \"San Fernando\",\n        \"county\": \"Victoria\"\n    },\n    \"employer_data\": {\n        \"staff\": 0\n    },\n    \"nok_entries\": [\n        {\n            \"text_ip_title\": \"Mrs.\",\n            \"form_ip_fname\": \"Jane\",\n            \"form_ip_mname\": \"\",\n            \"form_ip_surname\": \"Doe\",\n            \"form_ip_relationship\": \"SPOUSE\",\n            \"form_ip_phone\": \"8687654321\",\n            \"form_ip_address_line_1\": \"456 New Street\",\n            \"form_ip_town\": \"San Fernando\"\n        }\n    ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/demographics",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "demographics"]
+            },
+            "description": "Updates patient_data and employer_data. Mirrors demographics_save.php.\n\n- Tracks each changed field in track_demographic (old_value vs new_value)\n- Saves previous address to previous_address table when address fields change\n- Replaces patient_data_intrest_party entries when nok_entries is provided (delete-all + re-insert)\n- Sets profile_completed = 1\n\nBody:\n- patient_data: object of patient_data column updates\n- employer_data: object of employer_data column updates (optional)\n- nok_entries: array of intrest_party records to replace (optional, pass null to skip)"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Demographics Summary (Progress Notes)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/demographics/summary",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "demographics", "summary"]
+            },
+            "description": "Returns the latest progress notes summary card data from form_lt_progressnotes.\n\nResponse:\n{\n  progress_notes: { diagnosis, histology, staging, staging_dropdown_text, staging_text, treatment, performance_status },\n  treatment_intent_label: \"Curative\"  // resolved from list_options treatment_list\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Save Surgery Notes",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"data\": \"Patient underwent appendectomy on 01/06/2026.\",\n    \"encounter\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/surgery",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "surgery"]
+            },
+            "description": "Saves/updates surgical text in surgery_data_progressnotes.surgry_text.\nInserts a new row if none exists for this pid, otherwise updates.\nMirrors savechemoAndSurgery.php mode=surgery_save_data"
+          },
+          "response": []
+        },
+        {
+          "name": "Save Chemo Notes",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"data\": \"CHOP regime — 6 cycles completed.\",\n    \"encounter\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/chemo",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "chemo"]
+            },
+            "description": "Saves/updates chemotherapy text in surgery_data_progressnotes.chemotext.\nInserts a new row if none exists for this pid, otherwise updates.\nMirrors savechemoAndSurgery.php mode=chemo_save_data"
+          },
+          "response": []
+        },
+        {
+          "name": "Save Radiology Summary (Add / Update)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"scan\": \"CT\",\n    \"area\": \"Chest\",\n    \"date\": \"2026-06-09\",\n    \"impression\": \"No acute findings.\",\n    \"rowId\": 0,\n    \"encounter\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/radiology",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "radiology"]
+            },
+            "description": "Inserts a new radiology_summary row (rowId=0) or updates an existing one (rowId>0).\nMirrors saveRadiologySummary.php\n\nResponse: { id: <radiology_summary.id> }"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Radiology Summary",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/radiology/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "radiology", "1"]
+            },
+            "description": "Deletes a radiology_summary row by id, scoped to this pid.\nMirrors deleteRadiologySummary.php"
+          },
+          "response": []
+        },
+        {
+          "name": "E-Sign Patient Demographics",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"password\": \"your_password\",\n    \"amendment\": \"Verified in person.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/esign",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "esign"]
+            },
+            "description": "Verifies the user's password (OpenEMR blowfish/SHA1 hash) and inserts an esign_signatures row for patient_data (is_lock=1).\nMirrors esignAjax1.php\n\nResponse (success): { status: true, message: \"Demographics signed successfully.\" }\nResponse (fail):    { status: false, message: \"Invalid password.\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Lock / Unlock Patient Profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"lock\": true,\n    \"password\": \"your_password\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/lock",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "lock"]
+            },
+            "description": "Locks (lock=true) or unlocks (lock=false) the patient profile.\nVerifies password before proceeding. Lock action inserts a row into profile_lock_logs.\nMirrors lock_profile / unlock_profile button handlers in demographics.php\n\nResponse: { success: true, is_locked: 1 }"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Demographics Edit Form Load",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/demographics/edit",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "demographics", "edit"]
+            },
+            "description": "Returns all data needed to render the demographics edit form (demographics_edit.php).\n\nResponse:\n{\n  patient: { ...full patient_data row... },\n  employer: { ...employer_data row... },\n  additional_ids: [ { id_type, id_num }, ... ],\n  contacts: {\n    patient:  { numbers: [...], emails: [...] },\n    guardian: { numbers: [...], emails: [...] },\n    ward:     { numbers: [...] }\n  },\n  nok: { pd_ref_id, rows: [...], ids_map: {...}, cnts_map: {...} },\n  list_options: { title: [...], sex: [...], ... },\n  towns: [ \"Port of Spain\", ... ],\n  staff_positions: [ { id, name }, ... ],\n  institutions: [ { pharmacy_id, name }, ... ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Save Demographics Edit",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"patient_data\": {\n        \"fname\": \"John\",\n        \"lname\": \"Doe\",\n        \"sex\": \"Male\",\n        \"DOB\": \"15/06/1990\",\n        \"marital\": \"Single\",\n        \"ethnicity\": \"african\",\n        \"street\": \"123 Main Street\",\n        \"town\": \"Port of Spain\",\n        \"county\": \"St George\"\n    },\n    \"employer_data\": {\n        \"staff\": 0\n    },\n    \"additional_ids\": [\n        { \"id_type\": \"id_card\", \"id_num\": \"1234567890\" }\n    ],\n    \"contacts\": {\n        \"patient\": {\n            \"numbers\": [ { \"contact_type\": \"Mobile\", \"contact_number\": \"8681234567\" } ],\n            \"emails\": [ { \"email\": \"john@example.com\" } ]\n        },\n        \"guardian\": { \"numbers\": [], \"emails\": [] },\n        \"ward\": { \"numbers\": [] }\n    },\n    \"nok\": [\n        {\n            \"title\": \"Mrs.\",\n            \"fname\": \"Jane\",\n            \"mname\": \"\",\n            \"lname\": \"Doe\",\n            \"maiden\": \"\",\n            \"relationship\": \"SPOUSE\",\n            \"address\": \"123 Main Street\",\n            \"town\": \"Port of Spain\",\n            \"same_as\": \"\",\n            \"ids\": [ { \"id_type\": \"id_card\", \"id_num\": \"9876543210\" } ],\n            \"contacts\": [ { \"contact_type\": \"Mobile\", \"contact_number\": \"8687654321\" } ]\n        }\n    ],\n    \"esign\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/demographics/edit",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "demographics", "edit"]
+            },
+            "description": "Full save of demographics_edit.php — all tabs (personal, mother, father, guardian, ward, address, contacts, NOK, employment, IDs).\n\nMirrors demographics_edit_save.php.\n\nDate fields: DD/MM/YYYY format (DOB, mother_dob, father_dob, dom, modom, father_dom).\n\nOptional e-sign: pass esign=true + esign_password to sign after save.\nOptional AE intake: pass return_ctx=\"ae_intake\" + ae_intake_id + ae_verification_status / ae_additional_status.\n\nResponse: { success: true, message: \"Demographics updated.\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Save AE Intake Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"ae_verification_status\": \"verified\",\n    \"ae_additional_status\": \"\",\n    \"ae_additional_status_query\": \"\",\n    \"esign_comment\": \"Verified in person\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/ae-intake/1/status",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "ae-intake", "1", "status"]
+            },
+            "description": "Saves AE intake verification and/or additional status for a given intake form record.\nMirrors ae_intake_status_helper.php.\n\nFields:\n- ae_verification_status: optional — e.g. \"verified\", \"not_verified\"\n- ae_additional_status: optional — e.g. \"merger_requested\", \"undo_merger_requested\", \"query_specify\"\n- ae_additional_status_query: required when ae_additional_status = \"query_specify\"\n- esign_comment: optional audit note\n- related_patient_pid: required for merger_requested / undo_merger_requested\n\nInserts audit row to patient_status_audit and optionally inserts medical_record_requests.\n\nResponse: { success: true }"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Patient Registration",
+      "description": "New patient registration form options and save.\nSource: PatientRegistrationController\nOpenEMR: interface/new/patient_registration.php + patient_registration_save.php + get_town_county_mapping.php",
+      "item": [
+        {
+          "name": "Get Form Options",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/registration/form-options",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "registration", "form-options"]
+            },
+            "description": "Returns all data needed to render the patient registration form.\n\nCall once on form load.\n\nResponse:\n{\n  lists: {\n    title: [...],\n    sex: [...],\n    ethnicity: [...],\n    religious_affiliation: [...],\n    marital: [...],\n    country: [...],\n    language: [...],\n    employment_list: [...],\n    education_list: [...],\n    sector_list: [...],\n    Occupation: [...],\n    verification_status: [...],\n    yes_no: [...],\n    relationship_lists: [...],\n    pd_contact_type: [...],\n    pd_guardian_minor_relationship: [...],\n    guardian_adult_relationship: [...],\n    pd_ward_adult_relationship: [...],\n    pd_ward_minor_relationship: [...],\n    pd_nok_same_as: [...],\n    pd_additional_id_type: [...],\n    pd_nok_id_type: [...],\n    pd_country_with_other: [...],\n    pd_nationality_with_other: [...],\n    pd_language_common: [...],\n    pd_employment_type: [...]\n  },\n  towns: [\"Port of Spain\", \"San Fernando\", ...],\n  positions: [ { id, name }, ... ],\n  institutions: [ { pharmacy_id, name }, ... ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Town → County Mapping",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/registration/town-county?town=Port of Spain",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "registration", "town-county"],
+              "query": [
+                {
+                  "key": "town",
+                  "value": "Port of Spain",
+                  "description": "Town name selected in the dropdown"
+                }
+              ]
+            },
+            "description": "Returns county and code for a given town.\n\nCall on every town dropdown change to auto-populate the read-only County field.\n\nMirrors: get_town_county_mapping.php\n\nResponse (success):\n{ success: true, data: { town: \"Port of Spain\", county: \"St George\", code: 1 } }\n\nResponse (not found):\n{ success: false, message: \"No mapping found\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Register New Patient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.pid) {",
+                  "    pm.collectionVariables.set('registration_pid', String(res.pid));",
+                  "    pm.collectionVariables.set('patient_pid', String(res.pid));",
+                  "    console.log('New patient PID:', res.pid);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"title\": \"Mr.\",\n    \"fname\": \"John\",\n    \"mname\": \"A\",\n    \"lname\": \"Doe\",\n    \"mafname\": \"\",\n    \"patient_alias\": \"\",\n    \"sex\": \"Male\",\n    \"dob\": \"15/06/1990\",\n    \"dob_unknown\": false,\n    \"marital\": \"Single\",\n    \"ethnicity\": \"african\",\n    \"ethnicity_other\": \"\",\n    \"religion\": \"christian\",\n    \"religion_other\": \"\",\n    \"educational_level\": \"\",\n    \"educational_level_other\": \"\",\n    \"place_of_birth\": \"Trinidad\",\n    \"place_of_birth_other\": \"\",\n    \"stats_nationality\": \"Trinidadian\",\n    \"stats_nationality_other\": \"\",\n    \"residency\": \"Yes\",\n    \"language\": [\"English\"],\n    \"interpretter\": false,\n    \"street\": \"123 Main Street\",\n    \"address_line_2\": \"\",\n    \"town\": \"Port of Spain\",\n    \"county\": \"St George\",\n    \"secondary_town\": \"\",\n    \"secondary_county\": \"\",\n    \"unknown_address\": \"0\",\n    \"no_abode\": \"0\",\n    \"sector_flag\": \"0\",\n    \"sector_num\": \"\",\n    \"guardian_ward_flag\": \"\",\n    \"infant_time_of_birth\": \"\",\n    \"verification_status\": \"\",\n    \"esign\": false,\n    \"staff\": false,\n    \"staff_position\": \"\",\n    \"staff_department\": \"\",\n    \"staff_ward\": \"\",\n    \"staff_institution\": \"\",\n    \"em_name\": \"\",\n    \"em_street\": \"\",\n    \"occupation_other\": \"\",\n    \"mothername\": \"\",\n    \"mofname\": \"\",\n    \"momname\": \"\",\n    \"molname\": \"\",\n    \"momaiden\": \"\",\n    \"mother_nid\": \"\",\n    \"mother_dob\": \"\",\n    \"moaddress\": \"\",\n    \"motown\": \"\",\n    \"moreligion\": \"\",\n    \"moreligion_other\": \"\",\n    \"momarital\": \"\",\n    \"modom\": \"\",\n    \"mother_occ_status\": \"\",\n    \"mother_occ_other\": \"\",\n    \"mother_emp_type\": \"\",\n    \"mother_ethnicity\": \"\",\n    \"mother_ethnicity_other\": \"\",\n    \"mother_pvt_doc\": \"\",\n    \"mother_pvt_doc_name\": \"\",\n    \"linked_pid\": 0,\n    \"linked_father_pid\": 0,\n    \"link_baby_father\": false,\n    \"father_id_present\": false,\n    \"fathername\": \"\",\n    \"father_fname\": \"\",\n    \"father_mname\": \"\",\n    \"father_lname\": \"\",\n    \"father_id\": \"\",\n    \"father_dob\": \"\",\n    \"father_address\": \"\",\n    \"father_same_address\": false,\n    \"father_town\": \"\",\n    \"father_religion\": \"\",\n    \"father_religion_other\": \"\",\n    \"father_marital\": \"\",\n    \"father_same_marital\": false,\n    \"father_dom\": \"\",\n    \"father_same_dom\": false,\n    \"father_ethnicity\": \"\",\n    \"father_ethnicity_other\": \"\",\n    \"father_occ_status\": \"\",\n    \"father_occ_other\": \"\",\n    \"father_emp_type\": \"\",\n    \"father_pvt_doc\": \"\",\n    \"father_pvt_doc_name\": \"\",\n    \"guardiansname\": \"\",\n    \"guardian_fname\": \"\",\n    \"guardian_mname\": \"\",\n    \"guardian_lname\": \"\",\n    \"guardian_maiden\": \"\",\n    \"guardianrelationship\": \"\",\n    \"guardianrelationship_other\": \"\",\n    \"guardian_id_nat\": \"\",\n    \"guardian_address\": \"\",\n    \"guardian_town\": \"\",\n    \"ward_adult_title\": \"\",\n    \"ward_adult_fname\": \"\",\n    \"ward_adult_mname\": \"\",\n    \"ward_adult_lname\": \"\",\n    \"ward_adult_rel\": \"\",\n    \"ward_adult_rel_other\": \"\",\n    \"ward_adult_address\": \"\",\n    \"ward_adult_town\": \"\",\n    \"other_title\": \"\",\n    \"other_fname\": \"\",\n    \"other_mname\": \"\",\n    \"other_lname\": \"\",\n    \"patient_unresponsive\": false,\n    \"additional_comments\": \"\",\n    \"additional_ids\": [\n        { \"id_type\": \"id_card\", \"id_num\": \"1234567890\" }\n    ],\n    \"contacts\": [\n        { \"type\": \"Mobile\", \"num\": \"8681234567\", \"email\": \"john.doe@example.com\" },\n        { \"type\": \"Home\",   \"num\": \"6681234567\", \"email\": \"\" }\n    ],\n    \"guardian_contacts\": [],\n    \"ward_contacts\": [],\n    \"nok\": [\n        {\n            \"title\": \"Mrs.\",\n            \"fname\": \"Jane\",\n            \"mname\": \"\",\n            \"lname\": \"Doe\",\n            \"maiden\": \"\",\n            \"relationship\": \"SPOUSE\",\n            \"address\": \"123 Main Street\",\n            \"town\": \"Port of Spain\",\n            \"same_as\": \"\",\n            \"ids\": [\n                { \"id_type\": \"id_card\", \"id_num\": \"9876543210\" }\n            ],\n            \"contacts\": [\n                { \"type\": \"Mobile\", \"num\": \"8687654321\" }\n            ]\n        }\n    ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/registration",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "registration"]
+            },
+            "description": "Registers a new patient. Full mirror of patient_registration_save.php.\n\nRequired fields: title, fname, lname, sex\n\nDate format: DD/MM/YYYY (dob, mother_dob, father_dob, dom, modom, father_dom)\n\nSave flow:\n1. Allocates next PID via MAX(pid)+1\n2. Inserts patient_data with UUID + national_patient_id\n3. Inserts employer_data when staff=true\n4. Inserts esign_signatures when esign=true\n5. Tracks in track_demographic\n6. Creates initial history_data + 3 insurance_data rows (primary/secondary/tertiary)\n7. Saves additional_ids[] → patient_ids table\n8. Contacts routing by type+order:\n   - First Mobile → phone_cell\n   - First Home   → phone_home\n   - Others       → contact_numbers (type=PATIENT)\n9. First email → patient_data.email, others → contact_emails\n10. guardian_contacts → contact_numbers (type=GUARDIAN)\n11. ward_contacts → contact_numbers (type=WARD_OF_STATE)\n12. NOK[0] → patient_data nok_* fields + nok_ids + nok_contact (table_name=patient_data)\n13. NOK[1+] → patient_data_intrest_party + nok_ids + nok_contact\n\nResponse: { success: true, pid: <new_pid>, message: \"Patient registered successfully.\" }\nHTTP: 201 Created\n\nAuto-sets collection variables: registration_pid, patient_pid"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Patient Search",
+      "description": "Patient finder / quick search with DataTables server-side protocol.\nSource: PatientSearchController\nOpenEMR: interface/main/finder/quick_search.php + dynamic_finder_ajax_quick_search.php + tkid_mapping.php",
+      "item": [
+        {
+          "name": "Get Search Column Config",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/search/columns",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "search", "columns"]
+            },
+            "description": "Returns column configuration for the patient search DataTable.\n\nCall once on page load to build the table header. The returned columns array defines the sColumns string to pass to all search requests.\n\nMirrors: quick_search.php column config block\n\nResponse:\n{\n  columns: [\n    { option_id: \"name\",         title: \"Patient Name\",   visible: true },\n    { option_id: \"DOB\",          title: \"Date of Birth\",  visible: true },\n    { option_id: \"sex\",          title: \"Gender\",         visible: true },\n    { option_id: \"sjmc_id\",      title: \"SJMC Number\",    visible: false },\n    { option_id: \"last_encounter\", title: \"Last Encounter\", visible: true },\n    { option_id: \"pid\",          title: \"\",               visible: true }\n    ...\n  ],\n  gender_options: [ { option_id, title }, ... ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Search History",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/search/history",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "search", "history"]
+            },
+            "description": "Returns the latest 10 unique search terms from patient_search_history for the authenticated user.\n\nUsed to populate the Recent Searches dropdown in quick_search.php.\n\nMirrors: patient_search_history query in quick_search.php\n\nResponse: [ \"John Smith\", \"12345\", \"Jane Doe\", ... ]"
+          },
+          "response": []
+        },
+        {
+          "name": "Search Patients — Quick / Global",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/search?from_finder=1&sEcho=1&sColumns=name,DOB,sex,ss,phone_cell,pid&iDisplayStart=0&iDisplayLength=10&sSearch=John&iSortingCols=1&iSortCol_0=0&bSortable_0=true&sSortDir_0=asc",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "search"],
+              "query": [
+                { "key": "from_finder",    "value": "1",                          "description": "1 = finder mode: restricts global search to name+pid only and saves history" },
+                { "key": "sEcho",          "value": "1",                          "description": "DataTables draw counter — echo back in response" },
+                { "key": "sColumns",       "value": "name,DOB,sex,ss,phone_cell,pid", "description": "Comma-separated column names from /search/columns" },
+                { "key": "iDisplayStart",  "value": "0",                          "description": "Pagination offset (0-based)" },
+                { "key": "iDisplayLength", "value": "10",                         "description": "Page size" },
+                { "key": "sSearch",        "value": "John",                       "description": "Global search term (name or pid)" },
+                { "key": "iSortingCols",   "value": "1",                          "description": "Number of sort columns" },
+                { "key": "iSortCol_0",     "value": "0",                          "description": "Index of column to sort (0 = name)" },
+                { "key": "bSortable_0",    "value": "true",                       "description": "Whether column is sortable" },
+                { "key": "sSortDir_0",     "value": "asc",                        "description": "Sort direction: asc | desc" }
+              ]
+            },
+            "description": "DataTables server-side patient search — global sSearch.\n\nMirrors: dynamic_finder_ajax_quick_search.php\n\nIn finder mode (from_finder=1):\n- Global search only matches name and pid/pubpid\n- Automatically saves search term to patient_search_history (max 10 per user)\n- Returns empty result when no search is provided\n\nResponse:\n{\n  sEcho: 1,\n  iTotalRecords: 1500,\n  iTotalDisplayRecords: 3,\n  aaData: [\n    { DT_RowId: \"pid_101_0\", 0: \"<name html>\", 1: \"15/06/1990 (34 yrs)\", ... }\n  ]\n}\n\naaData cell notes:\n- name: HTML string with verified ✔️ / archived ❌ / deceased / locked 🔒 indicators\n- DOB: \"DD/MM/YYYY (N yrs)\"\n- phone_cell: \"HIDDEN\" for locked patients\n- registered_at: pharmacy short_name\n- ss: red warning if empty\n- pid: integer"
+          },
+          "response": []
+        },
+        {
+          "name": "Search Patients — Advanced Filters",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/search?from_finder=1&sEcho=1&sColumns=name,DOB,sex,ss,phone_cell,pid&iDisplayStart=0&iDisplayLength=10&bSearchable_0=true&sSearch_0=Smith&bSearchable_1=true&sSearch_1=15/06/1990&bSearchable_2=true&sSearch_2=Male&bSearchable_3=true&sSearch_3=12345&bSearchable_4=true&sSearch_4=868",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "search"],
+              "query": [
+                { "key": "from_finder",    "value": "1" },
+                { "key": "sEcho",          "value": "1" },
+                { "key": "sColumns",       "value": "name,DOB,sex,ss,phone_cell,pid" },
+                { "key": "iDisplayStart",  "value": "0" },
+                { "key": "iDisplayLength", "value": "10" },
+                { "key": "bSearchable_0",  "value": "true" },
+                { "key": "sSearch_0",      "value": "Smith",      "description": "Patient Name — supports SOUNDEX when % present, space = concat match" },
+                { "key": "bSearchable_1",  "value": "true" },
+                { "key": "sSearch_1",      "value": "15/06/1990", "description": "DOB — DD/MM/YYYY or DD-MM-YYYY, auto-converted to YYYY-MM-DD" },
+                { "key": "bSearchable_2",  "value": "true" },
+                { "key": "sSearch_2",      "value": "Male",       "description": "Gender — exact match. Use 'all' to skip this filter" },
+                { "key": "bSearchable_3",  "value": "true" },
+                { "key": "sSearch_3",      "value": "12345",      "description": "National ID (ss column) — LIKE %12345%" },
+                { "key": "bSearchable_4",  "value": "true" },
+                { "key": "sSearch_4",      "value": "868",        "description": "Phone cell — LIKE %868%" }
+              ]
+            },
+            "description": "DataTables server-side patient search — per-column advanced filters.\n\nColumn index matches the sColumns parameter order.\n\nSupported per-column filters:\n- name (col 0): LIKE on fname/lname/mname, concat, SOUNDEX when % present\n- DOB (col 1): DD/MM/YYYY or DD-MM-YYYY auto-converted to YYYY-MM-DD\n- sex (col 2): exact match, 'all' skips the filter\n- ss (col 3): National ID — LIKE\n- phone_cell (col 4): LIKE\n- pid / pubpid: LIKE + patient_ids table fallback\n- registered_at: exact match (pharmacy_id)\n- mothersname: LIKE on molname/mofname/momname\n- additional_id_type: searches patient_ids.id_num\n- last_encounter: computed — cannot be filtered\n\nCan combine global sSearch with per-column sSearch_N."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Patient Tracker ID (tkid)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/tkid?enc_id=0",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "tkid"],
+              "query": [
+                {
+                  "key": "enc_id",
+                  "value": "0",
+                  "description": "form_encounter.id (encounter ID). Pass 0 if not known."
+                }
+              ]
+            },
+            "description": "Looks up patient_tracker.id for a given pid + encounter.\n\nCalled by getTkid() in quick_search.php before opening a patient record to check if there is a pending tracker appointment.\n\nMirrors: tkid_mapping.php\n\nResponse:\n{\n  is_appt_change: 0,\n  tracker_id: 42   // 0 if not found\n}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "description": "EHR notification system — fetch, send, acknowledge, action, thread.\nSource: NotificationController\nOpenEMR: interface/ehr_notifications/*.php",
+      "item": [
+        {
+          "name": "Fetch Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications?page=1&filter=pending",
+              "host": ["{{base_url}}"],
+              "path": ["notifications"],
+              "query": [
+                { "key": "page",   "value": "1",       "description": "Page number (1-based)" },
+                { "key": "filter", "value": "pending",  "description": "all | unread | read | pending | acknowledged | actioned | sent_by_system" }
+              ]
+            },
+            "description": "Returns paginated notifications for the authenticated user.\n\nMirrors: fetch_notifications.php\n\nResponse:\n{\n  data: [\n    {\n      notification_user_id,\n      notification_id,\n      title, message, priority, pid,\n      link, link_tab_name,\n      created_at, created_at_formatted,\n      duration,           // \"5 minutes ago\"\n      is_system,          // 1 = system-triggered\n      sent_by,            // \"System\" or full name\n      is_acknowledged, is_actioned,\n      has_thread,\n      reply_to_notification_user_id,\n      replied_title, replied_message, replied_sent_by\n    }\n  ],\n  total_pages: 3\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Notification Count (Pending Badge)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/count",
+              "host": ["{{base_url}}"],
+              "path": ["notifications", "count"]
+            },
+            "description": "Returns the integer count of pending (not acknowledged AND not actioned) notifications for the authenticated user.\n\nUsed to update the notification badge in main.php topbar.\n\nMirrors: fetch_notification_count.php\n\nResponse: 7"
+          },
+          "response": []
+        },
+        {
+          "name": "Send Notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"title\": \"Urgent: Patient Update\",\n    \"message\": \"Patient John Doe has been admitted to Ward 3.\",\n    \"priority\": \"high\",\n    \"target_user\": [1, 2, 3],\n    \"pid\": 0,\n    \"reply_to_notification_user_id\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/notifications",
+              "host": ["{{base_url}}"],
+              "path": ["notifications"]
+            },
+            "description": "Sends a notification to one or more users.\n\nMirrors: send_notification.php\n\nFields:\n- title: required\n- message: required\n- priority: required — low | medium | high | critical\n- target_user: required array of user IDs\n- pid: optional patient ID (0 = no patient)\n- reply_to_notification_user_id: optional — links reply to parent thread\n\nResponse: { status: \"success\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Notifications Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"ids\": [1, 2, 3]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/notifications/mark-read",
+              "host": ["{{base_url}}"],
+              "path": ["notifications", "mark-read"]
+            },
+            "description": "Bulk marks notifications as read (is_read=1, read_at=NOW()).\n\nScoped to the authenticated user — only marks rows where user_id matches.\n\nMirrors: mark_notifications_read.php\n\nResponse: { status: \"success\", message: \"Notifications marked as read\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Fetch Notification Thread",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/thread?notification_user_id={{notification_user_id}}&page=1&limit=100",
+              "host": ["{{base_url}}"],
+              "path": ["notifications", "thread"],
+              "query": [
+                { "key": "notification_user_id", "value": "{{notification_user_id}}", "description": "ehr_notification_users.id — any node in the thread" },
+                { "key": "page",                 "value": "1",                        "description": "Page 1 = latest messages (reverse pagination for chat UX)" },
+                { "key": "limit",                "value": "100",                      "description": "Messages per page (max 500)" }
+              ]
+            },
+            "description": "Returns the full conversation thread rooted at the given notification_user_id.\n\nAlgorithm:\n1. Walks up reply_to_notification_user_id chain to find root\n2. BFS traversal to collect all thread nodes\n3. Sorts by created_at asc\n4. Paginates newest-first (page 1 = latest chunk)\n\nMirrors: fetch_notification_thread.php\n\nResponse:\n{\n  status: \"success\",\n  thread_root_notification_user_id: 5,\n  thread: [\n    {\n      notification_user_id, notification_id,\n      title, message, priority, pid,\n      created_at, created_at_formatted,\n      created_by, is_mine,   // 1 = sent by authenticated user\n      sent_by\n    }\n  ],\n  current_page, page_size, total_messages, total_pages\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Acknowledge Notification",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/{{notification_user_id}}/acknowledge",
+              "host": ["{{base_url}}"],
+              "path": ["notifications", "{{notification_user_id}}", "acknowledge"]
+            },
+            "description": "Sets is_acknowledged=1 and acknowledged_at=NOW() on the ehr_notification_users row.\n\nMirrors: acknowledge_notification.php\n\nPath param: {id} = ehr_notification_users.id\n\nResponse: { status: \"success\", message: \"Notification acknowledged\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Action Notification",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/{{notification_user_id}}/action",
+              "host": ["{{base_url}}"],
+              "path": ["notifications", "{{notification_user_id}}", "action"]
+            },
+            "description": "Sets is_actioned=1 and actioned_at=NOW(). Also auto-acknowledges if not already done.\n\nScoped to authenticated user (WHERE user_id = ?).\n\nMirrors: action_notification.php\n\nPath param: {id} = ehr_notification_users.id\n\nResponse: { status: \"success\", message: \"Notification marked as actioned\" }"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Patient Documents",
+      "description": "Document management — upload, view, download, update, move, tag, validate, delete.\nSource: PatientDocumentController\nOpenEMR: interface/patient_file/summary/controller.php?document&...",
+      "item": [
+        {
+          "name": "Get Document Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/categories",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "categories"]
+            },
+            "description": "Returns the full category tree (flat with depth) for the document upload dropdown.\n\nResponse: { categories: [ { id, name, parent, lft, rght, aco_spec, depth }, ... ] }"
+          },
+          "response": []
+        },
+        {
+          "name": "List Patient Documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents"]
+            },
+            "description": "Returns all active (non-deleted) documents for the patient grouped by category.\n\nMirrors: controller.php?document&list&patient_id=...\n\nResponse:\n{\n  categories: [ { id, name, parent, depth, ... }, ... ],\n  documents: { <category_id>: [ { document_id, url, display_name, docdate, mimetype, size, ... }, ... ] },\n  flat_documents: [ ... ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Documents",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "category_id", "value": "1",    "type": "text", "description": "categories.id" },
+                { "key": "files[]",     "type": "file",  "description": "One or more files (max 100 MB each). Allowed: pdf, jpg, png, docx, xlsx, etc." }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents"]
+            },
+            "description": "Uploads one or more files for a patient into a document category.\nMirrors: upload_action_process.\n\nValidation:\n- category_id must exist in categories table\n- Each file: max 100 MB, non-empty, allowed MIME types (pdf, images, office, zip, dicom, video, audio)\n- Filenames sanitized to alphanumeric + underscore\n\nHTTP status:\n- 201: all uploaded\n- 207: partial (some uploaded, some failed)\n- 422: all failed\n\nResponse:\n{\n  uploaded: [ { document_id, filename, mimetype, size, category_id, category_name }, ... ],\n  errors:   [ { file, error }, ... ]  // only present when there are failures\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Document Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1"]
+            },
+            "description": "Returns full document metadata, notes, linked issues, encounters, and procedure mapping.\nMirrors: controller.php?document&view&patient_id=...&doc_id=...\n\nResponse:\n{\n  document: { id, url, display_name, docdate, mimetype, size, list_id, encounter_id, hash, ... },\n  notes: [ { id, note, owner, date }, ... ],\n  issues: [ { id, type, title, begdate }, ... ],\n  encounters: [ { encounter, date, pc_catname }, ... ],\n  category: { id, name } | null,\n  procedure_map: { procedure_order_id, procedure_code } | {},\n  image_orders: [ { procedure_order_id, procedure_code, procedure_name }, ... ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Document",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"docdate\": \"2026-06-09\",\n    \"issue_id\": 0,\n    \"docname\": \"renamed_file.pdf\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1"]
+            },
+            "description": "Updates document date, linked issue, and/or renames the file on disk.\nMirrors: update_action_process.\n\nFields:\n- docdate: YYYY-MM-DD (optional)\n- issue_id: lists.id to link (0 = unlink)\n- docname: new filename (renames physical file)\n\nResponse: { success: true, messages: [ \"Renamed: ...\" ] }"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Document (Soft)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1"]
+            },
+            "description": "Soft-deletes a document (sets deleted_at, deleted_by). Physical file is NOT removed.\nRequires docs_rm ACL.\nMirrors: acl_check + DocumentSoftDeleteService.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Download / View Document",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "*/*" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/download?as_file=true",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "download"],
+              "query": [
+                { "key": "as_file", "value": "true", "description": "true = attachment download; false = inline view" }
+              ]
+            },
+            "description": "Serves the document file as a download (as_file=true) or inline (as_file=false).\nMirrors: controller.php?document&retrieve&document_id=...\n\nReturns binary file response with appropriate Content-Type and Content-Disposition headers."
+          },
+          "response": []
+        },
+        {
+          "name": "Add Note to Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"note\": \"Verified against original. No anomalies.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/note",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "note"]
+            },
+            "description": "Adds a note (max 255 chars) to a document in the notes table.\nMirrors: note_action_process.\n\nResponse: { note_id: <id>, success: true } HTTP 201"
+          },
+          "response": []
+        },
+        {
+          "name": "Move Document (Category / Patient)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"new_category_id\": 3,\n    \"new_patient_id\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/move",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "move"]
+            },
+            "description": "Moves a document to a new category and/or a different patient (change_patient).\nMirrors: move_action_process.\n\nFields:\n- new_category_id: categories.id (0 = skip)\n- new_patient_id: patient_data.pid (0 = skip, moves physical file to new patient folder)\n\nResponse: { success: true, messages: [ \"Document moved to category: Lab Results\" ] }"
+          },
+          "response": []
+        },
+        {
+          "name": "Tag Document to Encounter",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"encounter_id\": 0,\n    \"create_encounter\": true,\n    \"visit_category_id\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/tag-encounter",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "tag-encounter"]
+            },
+            "description": "Tags a document to an existing encounter (encounter_id > 0) or creates a new encounter (create_encounter=true).\nMirrors: tag_action_process.\n\nAlso creates a patient note (pnotes) for image result with GP relation.\n\nResponse: { success: true, encounter_id: 42 }"
+          },
+          "response": []
+        },
+        {
+          "name": "Clear Encounter Tag",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/tag-encounter",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "tag-encounter"]
+            },
+            "description": "Clears the encounter_id tag from a document (sets encounter_id = 0).\nMirrors: clear_encounter_tag_action.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Tag Document to Procedure",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"procedure_order_id\": 1,\n    \"procedure_code\": \"71046\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/tag-procedure",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "tag-procedure"]
+            },
+            "description": "Links a document to an imaging procedure result (procedure_result table).\nCreates procedure_report if it does not exist.\nMirrors: image_procedure_action.\n\nResponse: { success: true, procedure_report_id: 5 }"
+          },
+          "response": []
+        },
+        {
+          "name": "Clear Procedure Tag",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/tag-procedure",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "tag-procedure"]
+            },
+            "description": "Removes all procedure_result rows linked to a document.\nMirrors: clear_procedure_tag_action.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Validate Document Hash",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/documents/1/validate",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "documents", "1", "validate"]
+            },
+            "description": "Validates document integrity by comparing current SHA1 file hash against stored hash.\nMirrors: validate_action_process.\n\nIf no hash is stored yet, generates and saves a new one.\n\nResponse (passed): { current_hash, stored_hash, result: \"passed\", message } HTTP 200\nResponse (failed): { current_hash, stored_hash, result: \"failed\", message } HTTP 409\nResponse (new):    { current_hash, stored_hash: null, result: \"hash_created\", message } HTTP 200"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Patient Issues",
+      "description": "Patient issue list — medical problems, allergies, medications, surgeries.\nSource: PatientIssueController\nOpenEMR: interface/patient_file/summary/stats_full.php + add_edit_issue.php\n\nIssue types are driven by the issue_types table (mirroring $ISSUE_TYPES from lists.inc).\nAll dates: dd/mm/yyyy (API input) ↔ yyyy-mm-dd (DB).\nTitle/Diagnosis fields use OpenEMR CID JSON encoding: CID|{\"code\":\"...\",\"description\":\"...\",\"codetype\":\"...\"};\nReaction: pipe-separated list_options values; 'other_reaction_text' sentinel = free text.",
+      "item": [
+        {
+          "name": "Get Issue Types",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/types",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "types"]
+            },
+            "description": "Returns all active issue types from the issue_types table, filtered by the authenticated user's ACL.\nMirrors: $ISSUE_TYPES array built in lists.inc from issue_types table.\n\nResponse:\n{\n  medical_problem: { plural, singular, abbreviation, style, force_show, aco_spec },\n  allergy:         { ... },\n  medication:      { ... },\n  surgery:         { ... },\n  dental:          { ... }\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Type Options (Shortcuts / aopts)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/type-options",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "type-options"]
+            },
+            "description": "Returns list_options shortcuts for each issue type (the aopts[] array in add_edit_issue.php).\nUsed to populate the Title shortcut selector and pre-fill diagnosis codes.\n\nResponse:\n{\n  medical_problem: [ { option_id, title, codes }, ... ],\n  allergy:         [ { option_id, title, codes }, ... ],\n  medication:      [ ... ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Active Issue Codes (Code Recycler)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/active-codes",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "active-codes"]
+            },
+            "description": "Collects all diagnosis codes from the patient's active issues and groups them by applicable issue type set.\nMirrors: ActiveIssueCodeRecycleFn() in add_edit_issue.php (the listBoxOptionSets JS array).\n\nResponse:\n{\n  medical_problem: [ \"ICD10:C50.9\", \"ICD10:J45\" ],\n  allergy:         [ \"ICD10:J30.1\", \"RXNORM:1049502\" ],\n  medication:      [ \"RXNORM:1049502\" ],\n  default:         [ \"ICD10:C50.9\" ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Allergy Banner Message",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/allergies/summary",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "allergies", "summary"]
+            },
+            "description": "Returns the allergy banner string assembled by stats_full.php and add_edit_issue.php for the left nav setAllergies() call.\n\nCID-encoded titles are parsed and truncated to: 'start...end (Click to view).'\n\nResponse:\n{ allergy_message: \"Penicillin...llin, Aspiri...rin (Click to view).\" }\n\nEmpty string when no active allergies."
+          },
+          "response": []
+        },
+        {
+          "name": "List All Issues (stats_full)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues?category=",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues"],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "",
+                  "description": "Optional: filter to a single type key (e.g. allergy, medical_problem). Leave empty for all types."
+                }
+              ]
+            },
+            "description": "Returns all issues for the patient grouped by type, with encounter counts and computed status.\nMirrors: stats_full.php main loop.\n\nACL: only returns types the authenticated user has access to.\nSquad guard: 403 if patient squad ACL fails.\n\nResponse:\n{\n  medical_problem: {\n    meta: { plural, singular, abbreviation, style, force_show, aco_spec },\n    issues: [\n      {\n        id, type, title, activity, comments,\n        begdate, enddate, modifydate,\n        begdate_formatted,    // dd/mm/yyyy\n        enddate_formatted,    // dd/mm/yyyy\n        modifydate_formatted, // dd/mm/yyyy HH:ii:ss\n        title_display,        // parsed CID → plain text\n        diagnosis,            // raw CID-encoded string\n        diagnosis_display: [ { codetype, code, description, diag_string }, ... ],\n        occurrence, classification, outcome, destination,\n        reaction, reaction_display, // formatted for display\n        severity_al,\n        referredby,\n        injury_grade, injury_part, injury_type, reinjury_id,\n        erx_uploaded, erx_source,\n        status,           // \"active\" | \"inactive\" | \"resolved\"\n        encounter_count   // count from issue_encounter\n      }\n    ],\n    touched: true,    // lists_touch record exists\n    has_none: false   // true when issues is empty AND touched=true (explicit None)\n  },\n  allergy: { ... },\n  medication: { ... },\n  allergy_message: \"Penicillin...llin (Click to view).\"\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Single Issue (Edit Load)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1"]
+            },
+            "description": "Returns the full lists row for a single issue plus linked forms (tabbed forms in add_edit_issue.php).\nMirrors: add_edit_issue.php GET load (issue != 0).\n\nACL: 403 if user does not have write access to this issue type.\n\nResponse:\n{\n  id, type, title, title_display, diagnosis, diagnosis_display,\n  begdate_formatted, enddate_formatted,\n  comments, occurrence, classification, outcome, destination,\n  reaction, severity_al, referredby,\n  injury_grade, injury_part, injury_type, reinjury_id,\n  erx_uploaded, erx_source, modifydate,\n  linked_forms: [ { id, encounter, form_name, form_id, formdir, date }, ... ]\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Add New Issue",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"type\": \"medical_problem\",\n    \"title\": \"CID|{\\\"code\\\":\\\"C50.9\\\",\\\"description\\\":\\\"Breast cancer\\\",\\\"codetype\\\":\\\"ICD10\\\"};\n\",\n    \"diagnosis\": \"CID|{\\\"code\\\":\\\"C50.9\\\",\\\"description\\\":\\\"Breast cancer\\\",\\\"codetype\\\":\\\"ICD10\\\"};\n\",\n    \"begin_date\": \"01/06/2025\",\n    \"end_date\": \"\",\n    \"occurrence\": \"\",\n    \"classification\": 0,\n    \"outcome\": \"\",\n    \"destination\": \"\",\n    \"reaction\": \"\",\n    \"reaction_other\": \"\",\n    \"severity_al\": \"\",\n    \"comments\": \"Diagnosed at SJMC.\",\n    \"referredby\": \"\",\n    \"encounter\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues"]
+            },
+            "description": "Creates a new issue in the lists table.\nMirrors: add_edit_issue.php form_save INSERT branch.\n\nBusiness rules:\n- ACL: requires write or addonly on issue type's aco_spec\n- Squad guard on patient\n- Title + Diagnosis stored as raw CID JSON string (front-end encodes); pass plain text for simple entries\n- Reaction: pipe-separated; 'other_reaction_text' in reaction + reaction_other = free-text replacement\n- begin_date / end_date: dd/mm/yyyy → stored as yyyy-mm-dd\n- Sets erx_uploaded = 0, modifydate = NOW()\n- Calls setListTouch (lists_touch INSERT if not exists)\n- Optional: encounter integer → inserts issue_encounter row (thisenc logic)\n- Medication + end_date: marks matching prescriptions.medication = 0\n\nRequired: type, title\n\nResponse: { issue_id: 42, type: \"medical_problem\", title: \"...\" } HTTP 201"
+          },
+          "response": []
+        },
+        {
+          "name": "Add New Allergy Issue",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"type\": \"allergy\",\n    \"title\": \"CID|{\\\"code\\\":\\\"372687004\\\",\\\"description\\\":\\\"Penicillin\\\",\\\"codetype\\\":\\\"RXNORM\\\"};\n\",\n    \"diagnosis\": \"CID|{\\\"code\\\":\\\"372687004\\\",\\\"description\\\":\\\"Penicillin\\\",\\\"codetype\\\":\\\"RXNORM\\\"};\n\",\n    \"begin_date\": \"15/03/2020\",\n    \"end_date\": \"\",\n    \"severity_al\": \"severe\",\n    \"reaction\": \"hives|rash\",\n    \"reaction_other\": \"\",\n    \"occurrence\": \"\",\n    \"comments\": \"Anaphylactic reaction documented.\",\n    \"encounter\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues"]
+            },
+            "description": "Adds an allergy issue with severity and pipe-separated reactions.\nAllergy-specific fields: severity_al (from severity_ccda list), reaction (pipe-separated reaction list values).\nIf reaction contains 'other_reaction_text', the reaction_other value replaces it."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Issue",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"title\": \"CID|{\\\"code\\\":\\\"C50.9\\\",\\\"description\\\":\\\"Breast cancer, unspecified\\\",\\\"codetype\\\":\\\"ICD10\\\"};\n\",\n    \"diagnosis\": \"CID|{\\\"code\\\":\\\"C50.9\\\",\\\"description\\\":\\\"Breast cancer, unspecified\\\",\\\"codetype\\\":\\\"ICD10\\\"};\n\",\n    \"begin_date\": \"01/06/2025\",\n    \"end_date\": \"\",\n    \"outcome\": \"\",\n    \"comments\": \"Updated comment.\",\n    \"occurrence\": \"one_time\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1"]
+            },
+            "description": "Updates an existing issue in the lists table.\nMirrors: add_edit_issue.php form_save UPDATE branch.\n\nBusiness rules:\n- ACL: requires write on existing issue type's aco_spec\n- Resolves type from existing row if not provided in body\n- Sets erx_uploaded = 0, modifydate = NOW()\n- Calls setListTouch\n- Optional encounter → issue_encounter INSERT OR IGNORE\n- Medication + end_date → marks prescriptions inactive\n\nRequired: title\n\nResponse: { issue_id: 1, type: \"medical_problem\", title: \"...\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Resolve Issue (Set End Date + Outcome)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"title\": \"CID|{\\\"code\\\":\\\"C50.9\\\",\\\"description\\\":\\\"Breast cancer\\\",\\\"codetype\\\":\\\"ICD10\\\"};\n\",\n    \"end_date\": \"09/06/2026\",\n    \"outcome\": \"1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1"]
+            },
+            "description": "Resolves an issue by setting end_date and outcome=1.\n\nStatus will compute as 'resolved' when outcome=1 AND enddate is not null.\nMirrors the outcomeClicked(cb) + activeClicked(cb) JS logic in add_edit_issue.php."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Issue (Admin Only)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1"]
+            },
+            "description": "Permanently deletes an issue and all linked issue_encounter rows.\nMirrors: deleter.php?issue=\n\nACL: requires admin/super group membership. Returns 403 otherwise.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Issue Type as None",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"type\": \"allergy\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/none-check",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "none-check"]
+            },
+            "description": "Marks that a user has explicitly reviewed a type and confirmed 'None' (inserts a lists_touch row).\nMirrors: library/ajax/lists_touch.php AJAX POST triggered by the noneCheck checkbox.\n\nOnce touched, the issue list will show a bold 'None' instead of a checkbox.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Linked Encounters for Issue",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1/encounters",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1", "encounters"]
+            },
+            "description": "Returns all encounters linked to this issue via the issue_encounter table.\nMirrors: problem_encounter.php (doeclick() popup).\n\nResponse:\n[ { encounter, date, pc_catname }, ... ]"
+          },
+          "response": []
+        },
+        {
+          "name": "Link Issue to Encounter",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"encounter\": 42\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1/encounters",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1", "encounters"]
+            },
+            "description": "Links an issue to an encounter (INSERT OR IGNORE into issue_encounter).\nMirrors: thisenc logic in add_edit_issue.php.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Unlink Issue from Encounter",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1/encounters/42",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1", "encounters", "42"]
+            },
+            "description": "Removes the link between an issue and a specific encounter from issue_encounter.\n\nResponse: { success: true }"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Linked LBF Forms for Issue",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/issues/1/forms",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "issues", "1", "forms"]
+            },
+            "description": "Returns all LBF visit forms linked to this issue (forms WHERE issue_id = ? AND deleted = 0).\nMirrors: the tabbed form content in add_edit_issue.php.\n\nEach form has a formdir and form_id that can be used to load the LBF iframe.\n\nResponse:\n[ { id, encounter, form_name, form_id, formdir, date }, ... ]"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Patient History",
+      "description": "Patient history & lifestyle — view, edit, save, chronic types, general summary.\nSource: PatientHistoryController\nOpenEMR: interface/patient_file/summary/history.php + history_full.php + history_save.php",
+      "item": [
+        {
+          "name": "Get Patient History (Read-Only)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/history",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "history"]
+            },
+            "description": "Returns the full history_data row with all dynamic multi-row sections parsed into structured arrays.\nMirrors: history.php read-only load.\n\nResponse:\n{\n  history: {\n    // all scalar history_data columns,\n    siblings:         [ { name, dc_code, dc_desc }, ... ],\n    offspring:        [ { name, dc_code, dc_desc }, ... ],\n    transfusions:     [ { hospital, amount, date }, ... ],\n    other_items:      [ { name, value }, ... ],\n    departments:      [ { name, relation }, ... ],\n    hospitalizations: [ { hospital, date, duration }, ... ],\n    surgical_history: [ { name, title }, ... ],\n    chronic_diseases: [ { date, category, category_label, type, comments }, ... ],\n    exams:            { last_breast_exam, last_ecg, ... }\n  },\n  exams_meta: { last_breast_exam: \"Breast Exam\", ... }\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Patient History Edit Form",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/history/edit",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "history", "edit"]
+            },
+            "description": "Returns history data plus all options needed to render the full edit form.\nMirrors: history_full.php edit form load.\n\nResponse:\n{\n  history: { ...same as GET /history... },\n  smoke_codes: { option_id: snomed_code, ... },\n  chronic_categories: { 1: \"Cancers\", 2: \"Cardiovascular Diseases\", ... },\n  exams_meta: { ... }\n}"
+          },
+          "response": []
+        },
+        {
+          "name": "Save Patient History",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept",       "value": "application/json" },
+              { "key": "Authorization","value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"history\": {\n        \"tobacco\": \"Current\",\n        \"alcohol\": \"Social\",\n        \"exercise_patterns\": \"Moderate\",\n        \"blood_group\": \"A\",\n        \"blood_rh\": \"Positive\",\n        \"siblings\": [\n            { \"name\": \"1\", \"dc_code\": \"C50\", \"dc_desc\": \"Breast Cancer\" }\n        ],\n        \"transfusions\": [\n            { \"hospital\": \"SJMC\", \"amount\": \"2 units\", \"date\": \"2024-01-15\" }\n        ],\n        \"hospitalizations\": [\n            { \"hospital\": \"POSGH\", \"date\": \"2023-06-01\", \"duration\": \"5 days\" }\n        ],\n        \"surgical_history\": [\n            { \"name\": \"Appendectomy\", \"title\": \"2022-03-10\" }\n        ],\n        \"chronic_diseases\": [\n            { \"date\": \"2020-01-01\", \"category\": \"2\", \"type\": \"hypertension\", \"comments\": \"Controlled on medication\" }\n        ],\n        \"other_items\": [],\n        \"departments\": []\n    }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/history",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "history"]
+            },
+            "description": "Saves the full history_data row including all dynamic multi-row sections.\nMirrors: history_save.php.\n\nDynamic arrays are encoded as ::-delimited strings in the database.\n\nAll fields are optional — only fields present in the request body are updated.\n\nResponse: { success: true, general_summary: \"Tobacco, Alcohol, Exercise Patterns...(Click to view)\" }"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Chronic Disease Sub-Types",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/history/chronic-types?category=1",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "history", "chronic-types"],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "1",
+                  "description": "1=Cancers, 2=CVD, 3=Respiratory, 4=Diabetes, 5=Additional"
+                }
+              ]
+            },
+            "description": "Returns sub-type options for a chronic disease category.\nMirrors: get_chronic_type.php AJAX call.\n\nCategory 1 (Cancers) uses the cancer_list from list_options.\nCategories 2–5 use chronic_disease_type_list_N.\n\nResponse: { \"lung\": \"Lung\", \"breast\": \"Breast\", ... }"
+          },
+          "response": []
+        },
+        {
+          "name": "Get General History Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept",        "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/patients/{{patient_pid}}/history/general-summary",
+              "host": ["{{base_url}}"],
+              "path": ["patients", "{{patient_pid}}", "history", "general-summary"]
+            },
+            "description": "Returns a condensed summary string (max 80 chars) of filled GENERAL section fields.\nMirrors: update_history_runner.php — used to update the summary widget in demographics.php after a history save.\n\nResponse: { summary: \"Tobacco, Alcohol, Exercise Patterns...(Click to view)\" }"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
